@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ETHIO BINGO - Multiplayer</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #080c14; color: white; display: flex; justify-content: center; align-items: center; min-height: 100dvh; overflow: hidden; }
+        
+        .mobile-container { width: 100%; max-width: 420px; background-color: #0b101a; height: 100dvh; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+
+        /* --- የላይኛው ባላንስ እና መቆጣጠሪያ ባር --- */
+        .global-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #0f172a; border-bottom: 1px solid #1f2937; font-size: 12px; z-index: 10; gap: 6px; }
+        .brand-logo { font-weight: bold; color: #00ff88; font-size: 13px; letter-spacing: 0.4px; display: flex; align-items: center; gap: 5px; }
+        .owner-pill { display: none; background: rgba(255, 215, 0, 0.16); color: #ffd700; border: 1px solid #ffd700; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: bold; }
+        .owner-pill.active { display: inline-block; }
+        .header-controls { display: flex; align-items: center; gap: 6px; }
+        .wallet-badge { background: #111827; border: 1px solid #00ff88; padding: 4px 9px; border-radius: 15px; color: #00ff88; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; font-size: 11px; }
+        .icon-btn { background: #1f2937; border: 1px solid #374151; color: white; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .icon-btn.owner-active { border-color: #ffd700; color: #ffd700; }
+
+        /* --- Toast ማሳወቂያ --- */
+        .toast-banner { display: none; position: absolute; top: 48px; left: 12px; right: 12px; background: #111827; border: 1px solid #00a8ff; color: #f8fafc; padding: 9px 12px; border-radius: 8px; font-size: 12px; z-index: 300; box-shadow: 0 8px 20px rgba(0,0,0,0.6); text-align: center; line-height: 1.4; }
+        .toast-banner.error { border-color: #ff4757; color: #fecaca; }
+        .toast-banner.success { border-color: #00ff88; color: #bbf7d0; }
+
+        /* --- Owner Control Bar --- */
+        .owner-control-bar { display: none; background: rgba(255, 215, 0, 0.08); border-bottom: 1px solid rgba(255, 215, 0, 0.35); padding: 6px 10px; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: wrap; flex-shrink: 0; }
+        .owner-control-bar.visible { display: flex; }
+        .owner-ctrl-title { font-size: 10px; font-weight: bold; color: #ffd700; width: 100%; display: flex; justify-content: space-between; align-items: center; }
+        .owner-btn { flex: 1; padding: 6px 8px; border-radius: 6px; border: 1px solid #374151; background: #111827; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer; min-width: 72px; }
+        .owner-btn.start { background: #00ff88; color: #000; border-color: #00ff88; }
+        .owner-btn.pause { background: #f59e0b; color: #000; border-color: #f59e0b; }
+        .owner-btn.stop { background: #ef4444; color: #fff; border-color: #ef4444; }
+        .owner-btn.lock { background: #1f2937; color: #94a3b8; border-color: #4b5563; }
+
+        /* --- ዋናው የገጾች መያዣ --- */
+        .main-content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+
+        /* --- Onboarding Wizard --- */
+        #onboardingScreen { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 15px; overflow-y: auto; justify-content: center; gap: 12px; }
+        .step-card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 16px; display: none; flex-direction: column; gap: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.45); }
+        .step-card.active { display: flex; }
+        .step-badge { align-self: flex-start; background: rgba(0, 255, 136, 0.14); color: #00ff88; border: 1px solid #00ff88; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: bold; }
+        .step-title { font-size: 18px; font-weight: bold; color: #00ff88; }
+        .step-desc { font-size: 12px; color: #cbd5e1; line-height: 1.55; }
+        .step-input { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #374151; background: #0b101a; color: white; font-size: 14px; outline: none; }
+        .step-input:focus { border-color: #00ff88; }
+        .step-error { display: none; color: #ff4757; font-size: 11px; font-weight: bold; line-height: 1.4; }
+        .step-btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #00ff88; color: #000; font-weight: bold; font-size: 14px; cursor: pointer; }
+        .step-btn:active { transform: scale(0.98); }
+
+        .telebirr-box { background: #0b101a; border: 1px dashed #00a8ff; border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.65; color: #e2e8f0; }
+        .telebirr-phone { color: #00ff88; font-weight: bold; font-size: 15px; display: block; margin-top: 2px; }
+        .stake-choice-btn { width: 100%; padding: 14px; border-radius: 10px; border: 2px solid #00ff88; background: rgba(0, 255, 136, 0.12); color: #00ff88; font-size: 16px; font-weight: bold; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .stake-choice-btn:hover { background: #00ff88; color: #000; }
+
+        /* --- የካርቴላ ምርጫ ገጽ --- */
+        #selectionScreen { display: none; flex-direction: column; height: 100%; min-height: 0; padding: 12px 15px; }
+        .sel-header { text-align: center; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+        .sel-header h2 { color: #00ff88; font-size: 17px; }
+        .sel-sub { font-size: 11px; color: #94a3b8; }
+        
+        .name-input { width: 100%; padding: 8px; border-radius: 8px; border: 2px solid #1f2937; background: #111827; color: white; text-align: center; font-size: 13px; outline: none; }
+        .name-input:focus { border-color: #00a8ff; box-shadow: 0 0 10px rgba(0,168,255,0.3); }
+
+        .timer-box { background: #111827; border: 2px solid #00a8ff; border-radius: 10px; text-align: center; padding: 8px; margin-bottom: 10px; box-shadow: 0 0 15px rgba(0, 168, 255, 0.25); flex-shrink: 0; }
+        .timer-box .time { font-size: 30px; font-weight: bold; color: white; }
+        .timer-box .text { font-size: 11px; color: #aaa; }
+
+        .ticket-grid-400 { flex: 1 1 auto; min-height: 220px; overflow-y: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; align-content: start; padding-bottom: 15px; }
+        .t-card { background: #111827; border: 1px solid #1f2937; border-radius: 5px; padding: 9px 0; text-align: center; font-size: 12px; cursor: pointer; color: #ccc; transition: 0.15s; user-select: none; }
+        .t-card.selected { background: #00ff88; color: black; font-weight: bold; border-color: #00ff88; box-shadow: 0 0 10px #00ff88; transform: scale(1.05); }
+        .t-card.taken { background: #27161a; color: #f87171; border-color: #7f1d1d; cursor: not-allowed; opacity: 0.65; text-decoration: line-through; }
+        
+        .btn-start { background: #00ff88; color: black; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; display: none; margin-top: 8px; flex-shrink: 0; animation: pulse-btn 1s infinite; }
+
+        @keyframes pulse-btn { 0% { transform: scale(1); } 50% { transform: scale(1.03); } 100% { transform: scale(1); } }
+
+        /* --- ዋናው የጨዋታ ገጽ --- */
+        #gameScreen { display: none; flex-direction: column; height: 100%; min-height: 0; }
+
+        .status-banner { display: none; background: rgba(0, 168, 255, 0.14); border-bottom: 1px solid #00a8ff; color: #bae6fd; font-size: 11px; padding: 6px 12px; text-align: center; font-weight: bold; }
+        #pauseBanner { background: rgba(245, 158, 11, 0.18); border-bottom-color: #f59e0b; color: #fde68a; }
+        
+        .top-info { display: flex; justify-content: space-between; padding: 8px 15px; background-color: #111827; font-size: 11px; color: #aaa; border-bottom: 1px solid #1f2937; }
+        .info-box { text-align: center; }
+        .info-box .val { font-size: 13px; font-weight: bold; color: white; margin-top: 2px; }
+        .info-box .val.prize { color: #00a8ff; text-shadow: 0 0 5px #00a8ff; }
+
+        .history-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 15px; min-height: 52px; }
+        .history-balls-container { display: flex; gap: 8px; }
+        .history-ball { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #00ff88; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: #00ff88; background-color: #0b101a; }
+
+        .btn-mode { background: #1f2937; color: #00a8ff; border: 1px solid #00a8ff; padding: 6px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; cursor: pointer; }
+        .btn-mode.manual { color: #ff4757; border-color: #ff4757; }
+        .btn-mode:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .game-layout { display: flex; flex: 1; min-height: 0; gap: 6px; padding: 0 10px 8px 10px; overflow: hidden; }
+
+        .board-section { flex: 1.15; display: flex; flex-direction: column; background: #111827; border-radius: 8px; overflow: hidden; border: 1px solid #1f2937; }
+        .board-header { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-weight: bold; font-size: 15px; padding: 5px 0; background: #1f2937; }
+        .header-B { color: #4da6ff; } .header-I { color: #b366ff; } .header-N { color: #ff66b3; } .header-G { color: #4dff4d; } .header-O { color: #ff9933; }
+        
+        .board-grid { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(15, 1fr); gap: 2px; padding: 3px; flex: 1; }
+        .cell { background: #0b101a; text-align: center; font-size: 11px; font-weight: bold; border-radius: 3px; display: flex; justify-content: center; align-items: center; }
+        .cell.col-B { color: #4da6ff; } .cell.col-I { color: #b366ff; } .cell.col-N { color: #ff66b3; } .cell.col-G { color: #4dff4d; } .cell.col-O { color: #ff9933; }
+        .cell.drawn { background: #00ff88; color: #000 !important; box-shadow: 0 0 10px #00ff88; }
+
+        .right-section { flex: 0.85; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
+        
+        .current-ball-display { background: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; }
+        .big-ball { width: 58px; height: 58px; border-radius: 50%; background: #00ff88; color: black; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: bold; border: 3px solid #fff; box-shadow: 0 0 18px rgba(0, 255, 136, 0.6); }
+        .big-ball.pulse { animation: ballPulse 0.45s ease; }
+        @keyframes ballPulse { 0% { transform: scale(0.72); box-shadow: 0 0 4px #00ff88; } 100% { transform: scale(1); box-shadow: 0 0 18px rgba(0, 255, 136, 0.6); } }
+        .spoken-call-label { font-size: 11px; font-weight: bold; color: #00ff88; text-align: center; min-height: 15px; }
+
+        #manualDrawBtn { display: none; width: 100%; padding: 7px; background: #00a8ff; color: white; border: none; border-radius: 5px; font-size: 12px; font-weight: bold; cursor: pointer; animation: pulse-btn 1s infinite; }
+
+        .ticket-display { background: white; border-radius: 8px; padding: 5px; color: black; display: none; }
+        .ticket-title { text-align: center; font-size: 10px; font-weight: bold; margin-bottom: 3px; color: #111827; }
+        .ticket-header-row { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 10px; font-weight: bold; color: white; border-radius: 3px; margin-bottom: 3px; padding: 2px 0; }
+        .th-B { background: #4da6ff; } .th-I { background: #b366ff; } .th-N { background: #ff66b3; } .th-G { background: #4dff4d; color: #000; } .th-O { background: #ff9933; }
+        
+        .ticket-grid { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 2px; background: #e5e7eb; padding: 3px; border-radius: 4px; }
+        .t-cell { background: white; text-align: center; font-size: 11px; font-weight: bold; border-radius: 50%; display: flex; justify-content: center; align-items: center; aspect-ratio: 1; width: 100%; color: #111827; }
+        .t-cell.star { background: #111827; color: #00ff88; font-size: 13px; }
+        .t-cell.marked { background: #00ff88; color: black; box-shadow: 0 0 8px #00ff88; }
+
+        .spectator-card-note { display: none; background: #111827; border: 1px dashed #374151; border-radius: 8px; padding: 10px; font-size: 11px; color: #94a3b8; text-align: center; line-height: 1.5; }
+
+        .live-prize { background: #0d131f; border: 2px solid #00a8ff; border-radius: 50%; width: 65px; height: 65px; display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: center; flex-shrink: 0; }
+        .live-text { color: #ff4757; font-size: 8px; font-weight: bold; }
+        .live-amount { color: #00a8ff; font-size: 11px; font-weight: bold; }
+
+        /* --- Sub-pages --- */
+        .sub-page { display: none; flex-direction: column; height: 100%; min-height: 0; padding: 15px; overflow-y: auto; gap: 12px; }
+        .sub-page.active { display: flex; }
+        .page-title { font-size: 18px; font-weight: bold; color: #00ff88; border-bottom: 1px solid #1f2937; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+        .card-box { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 14px; }
+        .balance-big { font-size: 30px; font-weight: bold; color: #00ff88; margin: 5px 0; }
+        .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+        .action-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; }
+        .btn-deposit { background: #00ff88; color: black; }
+        .btn-withdraw { background: #1f2937; color: #00a8ff; border: 1px solid #00a8ff; }
+        .btn-test-voice { width: 100%; margin-top: 10px; background: #00a8ff; color: #080c14; }
+        .voice-status-box { margin-top: 8px; font-size: 11px; color: #9ca3af; background: #0b101a; padding: 8px 10px; border-radius: 6px; border: 1px solid #1f2937; line-height: 1.45; }
+        
+        .tx-form { display: none; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #1f2937; }
+        .tx-input { width: 100%; padding: 10px; background: #0b101a; border: 1px solid #374151; border-radius: 6px; color: white; font-size: 14px; }
+        .tx-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+        .tx-item { display: flex; justify-content: space-between; align-items: center; background: #0b101a; padding: 8px 10px; border-radius: 6px; font-size: 12px; border-left: 3px solid #00ff88; }
+        .tx-item.out { border-left-color: #ff4757; }
+
+        .rank-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #0b101a; border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+        .rank-row.me { border: 1px solid #00ff88; background: rgba(0, 255, 136, 0.08); }
+        .rank-badge { width: 26px; height: 26px; border-radius: 50%; background: #1f2937; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; }
+        .rank-1 { background: #ffd700; color: black; }
+        .rank-2 { background: #c0c0c0; color: black; }
+        .rank-3 { background: #cd7f32; color: black; }
+
+        .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .stat-box { background: #0b101a; padding: 12px; border-radius: 8px; text-align: center; border: 1px solid #1f2937; }
+        .stat-val { font-size: 20px; font-weight: bold; color: #00a8ff; }
+        .stat-lbl { font-size: 11px; color: #9ca3af; margin-top: 3px; }
+
+        /* --- Owner Modal --- */
+        #ownerModal { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.88); z-index: 250; justify-content: center; align-items: center; padding: 18px; }
+        .owner-modal-card { width: 100%; background: #111827; border: 1px solid #ffd700; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+        /* --- የድል ስክሪን --- */
+        #bingoOverlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); z-index: 200; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; }
+        #bingoOverlay h1 {
+            color: #00ff88;
+            font-size: 72px;
+            text-shadow: 0 0 30px #00ff88;
+            margin-bottom: 10px;
+            animation: bingoPulse 0.8s ease-in-out infinite alternate;
+        }
+        @keyframes bingoPulse {
+            from { transform: scale(1); text-shadow: 0 0 30px #00ff88; }
+            to   { transform: scale(1.07); text-shadow: 0 0 60px #00ff88, 0 0 18px #ffffff; }
+        }
+        
+        .winner-box { color: #fff; margin-bottom: 20px; background: rgba(0, 255, 136, 0.1); padding: 20px; border-radius: 10px; border: 2px solid #00ff88; width: 100%; }
+        .winner-title { font-size: 22px; font-weight: bold; margin-bottom: 8px; color: #00ff88; }
+        .winner-name { font-size: 26px; font-weight: bold; color: white; margin-bottom: 5px; }
+        .winner-ticket { font-size: 16px; color: #aaa; }
+        .winner-ticket span { color: #00a8ff; font-weight: bold; font-size: 20px; }
+        #countdownText { color: #fff; font-size: 15px; font-weight: bold; }
+
+        /* --- የታችኛው ማውጫ --- */
+        .bottom-nav { display: flex; justify-content: space-around; padding: 8px 5px; background: #0f172a; border-top: 1px solid #1f2937; z-index: 50; flex-shrink: 0; }
+        .nav-item { flex: 1; text-align: center; color: #888; font-size: 10px; cursor: pointer; padding: 4px 0; transition: 0.2s; user-select: none; }
+        .nav-item .nav-icon { font-size: 17px; margin-bottom: 2px; }
+        .nav-item.active { color: #00ff88; font-weight: bold; }
+        .nav-item:active { transform: scale(0.92); }
+    </style>
+</head>
+<body>
+
+<div class="mobile-container">
+
+    <div class="toast-banner" id="toastBanner"></div>
+
+    <!-- የላይኛው ባላንስ እና ድምፅ/Owner መቆጣጠሪያ -->
+    <div class="global-header">
+        <div class="brand-logo">
+            <span>ETHIO BINGO</span>
+            <span class="owner-pill" id="ownerBadge">OWNER</span>
+        </div>
+        <div class="header-controls">
+            <div class="wallet-badge" onclick="switchTab('wallet')">
+                <span>💰</span> <span id="headerBalance">0.00</span> ETB
+            </div>
+            <button class="icon-btn" id="ownerAuthBtn" onclick="openOwnerModal()" title="Owner Control">🔐</button>
+            <button class="icon-btn" id="soundToggleBtn" onclick="toggleVoiceMute()" title="ድምፅ">🔊</button>
+        </div>
+    </div>
+
+    <!-- የOwner መቆጣጠሪያ ፓነል (ለባለቤት ብቻ የሚታይ) -->
+    <div class="owner-control-bar" id="ownerControlBar">
+        <div class="owner-ctrl-title">
+            <span>👑 የጌሙ ባለቤት መቆጣጠሪያ (Owner Control)</span>
+            <span id="ownerGameStateLabel" style="color:#00ff88;">READY</span>
+        </div>
+        <button type="button" class="owner-btn start" id="ownerStartBtn" onclick="ownerStartGame()">▶ ጀምር</button>
+        <button type="button" class="owner-btn pause" id="ownerPauseBtn" onclick="ownerTogglePause()">⏸ አቁም/ቀጥል</button>
+        <button type="button" class="owner-btn stop" id="ownerStopBtn" onclick="ownerEndRound()">⏹ ጨርስ</button>
+        <button type="button" class="owner-btn lock" onclick="ownerLogout()">🔒 ውጣ</button>
+    </div>
+
+    <div class="main-content">
+
+        <!-- 0. Onboarding Wizard -->
+        <div id="onboardingScreen">
+            <div class="step-card active" id="stepPhoneCard">
+                <span class="step-badge">ደረጃ 1 / 4 • ምዝገባ</span>
+                <div class="step-title">👋 እንኳን ወደ ETHIO BINGO መጡ!</div>
+                <div class="step-desc">
+                    ባለብዙ ተጫዋች (Multiplayer) ጨዋታውን ለመጀመር እባክዎ ስልክ ቁጥርዎን ይፃፉ (ለምሳሌ፦ 0911223344 ወይም 0711223344)::
+                </div>
+                <input type="tel" id="regPhoneInput" class="step-input" placeholder="ስልክ ቁጥርዎን ይፃፉ (09... / 07...)" maxlength="13">
+                <div class="step-error" id="regPhoneError">እባክዎ ትክክለኛ የስልክ ቁጥር ያስገቡ!</div>
+                <button type="button" class="step-btn" onclick="handlePhoneSubmit()">ቀጥል</button>
+            </div>
+
+            <div class="step-card" id="stepDepositAmountCard">
+                <span class="step-badge">ደረጃ 2 / 4 • Deposit</span>
+                <div class="step-title">💰 Deposit መጠን ይፃፉ</div>
+                <div class="step-desc">
+                    ስልክ ቁጥርዎ (<strong id="confirmedPhoneText" style="color:#00ff88;"></strong>) ተመዝግቧል።<br>
+                    ጨዋታውን ለመጀመር ከ <strong>10 birr</strong> ጀምሮ deposit የሚያደርጉትን የገንዘብ መጠን ይፃፉ::
+                </div>
+                <input type="number" id="depositAmountInput" class="step-input" placeholder="የገንዘብ መጠን (ቢያንስ 10 birr)" min="10" step="1">
+                <div class="step-error" id="depositAmountError">እባክዎ ከ 10 birr ጀምሮ ያለ የገንዘብ መጠን ያስገቡ!</div>
+                <button type="button" class="step-btn" onclick="handleDepositAmountSubmit()">ቀጥል ወደ ቴሌብር</button>
+            </div>
+
+            <div class="step-card" id="stepTelebirrMsgCard">
+                <span class="step-badge">ደረጃ 3 / 4 • ቴሌብር ማረጋገጫ</span>
+                <div class="step-title">📲 በቴሌብር (telebirr) ብቻ ይክፈሉ</div>
+                <div class="telebirr-box">
+                    <div>የሚከፈል መጠን፦ <strong style="color:#00ff88;" id="payAmountText">10.00 birr</strong></div>
+                    <div style="margin-top:4px;">የቴሌብር ስልክ ቁጥሮች፦
+                        <span class="telebirr-phone" id="merchantTelebirrPhones">0933482641 • 0963508966</span>
+                    </div>
+                    <div style="margin-top:6px; color:#94a3b8; font-size:11px;">
+                        በቴሌብር ብቻ ከላይ ባሉት ስልክ ቁጥሮች ከላኩ በኋላ ከቴሌብር የሚደርስዎትን message (Transaction ID ያለው SMS) <strong>copy</strong> አድርገው ከታች ይለጥፉ (paste) እና ይላኩ::
+                    </div>
+                </div>
+                <textarea id="telebirrMsgInput" class="step-input" rows="3" placeholder="የቴሌብር message እዚህ copy አድርገው ይፃፉ..."></textarea>
+                <div class="step-error" id="telebirrMsgError">እባክዎ ትክክለኛ የቴሌብር message (Transaction ID) copy አድርገው ያስገቡ!</div>
+                <button type="button" class="step-btn" onclick="handleTelebirrMsgSubmit()">message ላክ (Send)</button>
+            </div>
+
+            <div class="step-card" id="stepStakeCard">
+                <span class="step-badge">ደረጃ 4 / 4 • Stake</span>
+                <div class="step-title">🎯 Choose your stake</div>
+                <div class="step-desc">
+                    የቴሌብር ክፍያ ማረጋገጫዎ ተቀባይነት አግኝቷል! አሁን የመወራረጃ መጠን ይምረጡ፦
+                </div>
+                <button type="button" class="stake-choice-btn" onclick="selectStakeAndOpenCards(10)">
+                    <span>Play 10</span>
+                    <span>10.00 ETB</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 1. HOME: የካርቴላ ምርጫ ገጽ -->
+        <div id="selectionScreen">
+            <div class="sel-header">
+                <h2>ካርቴላ ይምረጡ (1 - 400 • እስከ 2)</h2>
+                <div class="sel-sub" id="selectionModeSub">
+                    ዙር #<strong style="color:#00ff88;" id="lobbyRoundLabel">1</strong> • Stake: <strong style="color:#00ff88;" id="activeStakeLabel">10.00</strong> ETB • ተጫዋቾች: <strong style="color:#00a8ff;" id="lobbyPlayersCount">1</strong>
+                </div>
+                <input type="text" id="playerNameInput" class="name-input" placeholder="ስምዎን ያስገቡ" value="Player 1" maxlength="15">
+            </div>
+            <div class="timer-box">
+                <div class="time" id="selectionTimer">00:30</div>
+                <div class="text" id="lobbyStatusText">የመምረጫ ሰዓት • የጌሙ ባለቤት ጨዋታውን ይጀምራል</div>
+            </div>
+            <div class="ticket-grid-400" id="ticketGrid400"></div>
+            <button class="btn-start" id="btnStart" onclick="unlockAudioAndStart()">ጨዋታውን ጀምር (Owner)</button>
+        </div>
+
+        <!-- 1B. HOME: ዋናው የጨዋታ ገጽ -->
+        <div id="gameScreen">
+            <div class="status-banner" id="spectatorBanner">
+                ጨዋታው ተጀምሯል! በዚህ ዙር ካርቴላ ስላልመረጡ በቀጣዩ ዙር ይግቡ::
+            </div>
+            <div class="status-banner" id="pauseBanner">
+                ⏸ ጨዋታው በባለቤቱ (Owner) ጊዜያዊ ቆሟል...
+            </div>
+
+            <div id="bingoOverlay">
+                <h1>BINGO!</h1>
+                <div class="winner-box">
+                    <div class="winner-title">🎉 አሸናፊ • ቢንጎ ጨዋታው ቁሟል 🎉</div>
+                    <div class="winner-name" id="winName">Player 1</div>
+                    <div class="winner-ticket">ያሸነፈበት ካርቴላ: #<span id="winTicket">000</span></div>
+                    <div id="winPrizeNote" style="color:#00ff88; font-size:14px; margin-top:8px;">+0.00 ETB ወደ ዋሌት ገብቷል!</div>
+                </div>
+                <div id="countdownText">ቀጣዩ ዙር በ 5 ሰከንድ ይጀምራል...</div>
+            </div>
+
+            <div class="top-info">
+                <div class="info-box"><div>ዙር</div><div class="val" id="roundNumber">#1</div></div>
+                <div class="info-box"><div>መወራረጃ</div><div class="val" id="betDisplay">0.00</div></div>
+                <div class="info-box"><div>ሽልማት</div><div class="val prize" id="prizePoolDisplay">0.00</div></div>
+                <div class="info-box"><div>ኳስ</div><div class="val"><span id="ballsCount">0</span>/75</div></div>
+            </div>
+
+            <div class="history-row">
+                <div class="history-balls-container" id="historyContainer"></div>
+                <button id="modeBtn" class="btn-mode" onclick="toggleDrawMode()">AUTO</button>
+            </div>
+
+            <div class="game-layout">
+                <div class="board-section">
+                    <div class="board-header">
+                        <div class="header-B">B</div>
+                        <div class="header-I">I</div>
+                        <div class="header-N">N</div>
+                        <div class="header-G">G</div>
+                        <div class="header-O">O</div>
+                    </div>
+                    <div class="board-grid" id="mainBoard"></div>
+                </div>
+
+                <div class="right-section">
+                    <div class="current-ball-display">
+                        <div class="big-ball" id="currentBall">--</div>
+                        <div class="spoken-call-label" id="spokenCallLabel">Clear English Voice</div>
+                        <button id="manualDrawBtn" onclick="drawNextBall()">ቀጣይ ኳስ (Draw)</button>
+                    </div>
+                    
+                    <div class="ticket-display" id="ticketDisplay1">
+                        <div class="ticket-title">ቲኬት 1 (#<span id="myTicketId1">000</span>)</div>
+                        <div class="ticket-header-row">
+                            <div class="th-B">B</div><div class="th-I">I</div><div class="th-N">N</div><div class="th-G">G</div><div class="th-O">O</div>
+                        </div>
+                        <div class="ticket-grid" id="myTicketGrid1"></div>
+                    </div>
+
+                    <div class="ticket-display" id="ticketDisplay2">
+                        <div class="ticket-title">ቲኬት 2 (#<span id="myTicketId2">000</span>)</div>
+                        <div class="ticket-header-row">
+                            <div class="th-B">B</div><div class="th-I">I</div><div class="th-N">N</div><div class="th-G">G</div><div class="th-O">O</div>
+                        </div>
+                        <div class="ticket-grid" id="myTicketGrid2"></div>
+                    </div>
+
+                    <div class="spectator-card-note" id="spectatorCardNote">
+                        ጨዋታው ተጀምሯል! በቀጣዩ ዙር ካርቴላ መርጠው ይጫወቱ::
+                    </div>
+
+                    <div class="live-prize">
+                        <div class="live-text">LIVE</div>
+                        <div class="live-amount" id="livePrizeAmount">0.00</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. TICKET PAGE -->
+        <div id="ticketPage" class="sub-page">
+            <div class="page-title">
+                <span>🎫 የእኔ ካርቴላዎች</span>
+                <button class="btn-mode" onclick="switchTab('home')">ወደ ጨዋታ ተመለስ</button>
+            </div>
+            <div id="ticketPageContent" class="card-box">
+                <p style="color:#aaa; font-size:13px;">እስካሁን የተመረጠ ካርቴላ የለም።</p>
+            </div>
+        </div>
+
+        <!-- 3. WALLET PAGE -->
+        <div id="walletPage" class="sub-page">
+            <div class="page-title">
+                <span>💰 ዋሌት (Wallet)</span>
+                <button class="btn-mode" onclick="switchTab('home')">ተመለስ</button>
+            </div>
+            <div class="card-box">
+                <div style="font-size:12px; color:#9ca3af;">ያለዎት ቀሪ ሂሳብ</div>
+                <div class="balance-big"><span id="walletPageBalance">0.00</span> <span style="font-size:14px;">ETB</span></div>
+                <div style="font-size:11px; color:#94a3b8;">የቴሌብር Deposit ስልኮች: <strong>0933482641</strong> • <strong>0963508966</strong></div>
+                <div class="btn-row">
+                    <button class="action-btn btn-deposit" onclick="showTxForm('deposit')">+ ገንዘብ አስገባ (Deposit)</button>
+                    <button class="action-btn btn-withdraw" onclick="showTxForm('withdraw')">- ገንዘብ አውጣ (Withdraw)</button>
+                </div>
+
+                <div id="txForm" class="tx-form">
+                    <div id="txFormTitle" style="font-size:13px; font-weight:bold; color:#00ff88;">ገንዘብ ማስገቢያ</div>
+                    <select id="txMethod" class="tx-input">
+                        <option value="telebirr (0933482641)">telebirr - 0933482641</option>
+                        <option value="telebirr (0963508966)">telebirr - 0963508966</option>
+                    </select>
+                    <input type="text" id="txAccount" class="tx-input" placeholder="የእርስዎ ስልክ ቁጥር (09... / 07...)">
+                    <input type="text" id="txRefCode" class="tx-input" placeholder="የቴሌብር Transaction ID (ለምሳሌ: FT26329...)">
+                    <input type="number" id="txAmount" class="tx-input" placeholder="የገንዘብ መጠን (ቢያንስ 10 ETB)" min="10">
+                    <button class="action-btn btn-deposit" onclick="submitTransaction()">አረጋግጥ</button>
+                </div>
+            </div>
+
+            <div class="card-box">
+                <div style="font-size:13px; font-weight:bold; margin-bottom:8px;">የቅርብ ጊዜ እንቅስቃሴዎች</div>
+                <div class="tx-list" id="txHistoryList"></div>
+            </div>
+        </div>
+
+        <!-- 4. RANK PAGE -->
+        <div id="rankPage" class="sub-page">
+            <div class="page-title">
+                <span>🏆 የአሸናፊዎች ደረጃ (Rank)</span>
+                <button class="btn-mode" onclick="switchTab('home')">ተመለስ</button>
+            </div>
+            <div class="card-box" id="leaderboardList"></div>
+        </div>
+
+        <!-- 5. PROFILE PAGE -->
+        <div id="profilePage" class="sub-page">
+            <div class="page-title">
+                <span>👤 የእኔ ፕሮፋይል</span>
+                <button class="btn-mode" onclick="switchTab('home')">ተመለስ</button>
+            </div>
+            <div class="card-box" style="display:flex; flex-direction:column; gap:10px;">
+                <label style="font-size:12px; color:#9ca3af;">የተጫዋች ስም</label>
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="profileNameEdit" class="tx-input" value="Player 1" maxlength="15">
+                    <button class="action-btn btn-deposit" style="flex:0.4;" onclick="saveProfileName()">አስቀምጥ</button>
+                </div>
+                <div style="font-size:11px; color:#94a3b8;">ስልክ ቁጥር: <strong id="profilePhoneVal" style="color:#00ff88;">-</strong></div>
+                <div class="stat-grid" style="margin-top:5px;">
+                    <div class="stat-box">
+                        <div class="stat-val" id="statGames">0</div>
+                        <div class="stat-lbl">የተጫወቱት ዙር</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-val" id="statWins" style="color:#00ff88;">0</div>
+                        <div class="stat-lbl">ያሸነፉት ዙር</div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-box">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                        <div style="font-size:13px; font-weight:bold;">Clear English + Amharic Voice Caller</div>
+                        <div style="font-size:11px; color:#9ca3af;">Letters & Numbers in Clear English + Bingo Win Voice</div>
+                    </div>
+                    <button class="btn-mode" id="profileSoundBtn" onclick="toggleVoiceMute()">በርቷል (ON)</button>
+                </div>
+                <button class="action-btn btn-test-voice" onclick="testVoiceCaller()">🎤 ድምፅ ፈትሽ (Test: B - Twelve)</button>
+                <div class="voice-status-box" id="voiceStatusText">Clear English voice caller ready (e.g., <strong>B. Twelve. B. Twelve.</strong>).</div>
+            </div>
+        </div>
+
+        <!-- Owner Login Modal -->
+        <div id="ownerModal">
+            <div class="owner-modal-card">
+                <div style="font-size:15px; font-weight:bold; color:#ffd700;">🔐 የOwner መግቢያ (Security Verification)</div>
+                <div style="font-size:11px; color:#cbd5e1; line-height:1.5;">
+                    ጨዋታውን የመጀመር፣ የማቆምና የመቆጣጠር ሥልጣን ያለው ለተፈቀደለት የጌሙ ባለቤት ብቻ ነው። የOwner ሚስጥር ኮድ (PIN) ያስገቡ፦
+                </div>
+                <input type="password" id="ownerPinInput" class="tx-input" placeholder="Owner PIN" maxlength="16">
+                <div class="step-error" id="ownerPinError">የተሳሳተ የOwner ኮድ! ያልተፈቀደ መግቢያ ተከልክሏል።</div>
+                <div class="btn-row">
+                    <button type="button" class="action-btn btn-deposit" onclick="verifyOwnerPin()">አረጋግጥ</button>
+                    <button type="button" class="action-btn btn-withdraw" onclick="closeOwnerModal()">ዝጋ</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- የታችኛው ማውጫ -->
+    <div class="bottom-nav">
+        <div class="nav-item active" id="nav-home" onclick="switchTab('home')">
+            <div class="nav-icon">🏠</div>Home
+        </div>
+        <div class="nav-item" id="nav-ticket" onclick="switchTab('ticket')">
+            <div class="nav-icon">🎫</div>Ticket
+        </div>
+        <div class="nav-item" id="nav-wallet" onclick="switchTab('wallet')">
+            <div class="nav-icon">💰</div>Wallet
+        </div>
+        <div class="nav-item" id="nav-rank" onclick="switchTab('rank')">
+            <div class="nav-icon">🏆</div>Rank
+        </div>
+        <div class="nav-item" id="nav-profile" onclick="switchTab('profile')">
+            <div class="nav-icon">👤</div>Profile
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const TELEBIRR_PHONES = ["0933482641", "0963508966"];
+    // Render ወይም የNode.js ባክ-ኤንድ ሰርቨር URL ሲኖርዎት እዚህ ያስገቡ (ለምሳሌ "https://ethio-bingo.onrender.com")
+    const SOCKET_SERVER_URL = "";
+    const STORAGE_KEY = "ethio_bingo_state_v5";
+    const LOCAL_OWNER_PIN = "2026";
+    const DRAW_INTERVAL_MS = 4000;
+
+    let selectionTimeLeft = 30;
+    let selectedTickets = [];
+    let takenTickets = new Set();
+    let lobbyPlayersCount = 1;
+    let currentPrizePool = 0.00;
+    let playerName = "Player 1";
+    let playerPhone = "";
+    let pendingDepositAmount = 0;
+    let selectedStake = 10;
+    let isOnboardingComplete = false;
+    let roundNum = 1;
+    let isSpectatorRound = false;
+
+    // Owner & Game Control States
+    let isOwnerAuthenticated = false;
+    let ownerSessionToken = "";
+    let isGamePaused = false;
+    let failedOwnerAttempts = 0;
+    let ownerLockoutUntil = 0;
+
+    let walletBalance = 0.00;
+    let gamesPlayed = 0;
+    let gamesWon = 0;
+    let totalWonAmount = 0.00;
+    let txHistoryData = [];
+    let usedTelebirrRefs = [];
+    let currentTxType = 'deposit';
+
+    let selectionInterval = null;
+    let lobbyBotInterval = null;
+    let drawInterval = null;
+    let startCallTimer = null;
+    let countdownInterval = null;
+    let toastTimer = null;
+    let winVoiceTimers = [];
+
+    let drawnNumbers = [];
+    let totalBalls = 0;
+    let ticketsState = {}; 
+    let ticketNumbersMap = {};
+    let audioCtx;
+    let isGameOver = false;
+    let isGameActive = false;
+    let drawMode = 'AUTO'; 
+    let isMuted = false;
+    let socket = null;
+
+    /* ==========================================================
+       SPEECH & AUDIO CALLER (Clear English + MP3 + Web Audio)
+       ========================================================== */
+    const AUDIO_BASE_PATH = "./audio/";
+    let currentAudioChain = [];
+    let availableVoices = [];
+    let speechPrimed = false;
+
+    const COLUMN_MUSIC = {
+        B: { root: 440.00, accent: 554.37, wave: "sine" },
+        I: { root: 523.25, accent: 659.25, wave: "triangle" },
+        N: { root: 587.33, accent: 739.99, wave: "sine" },
+        G: { root: 659.25, accent: 880.00, wave: "triangle" },
+        O: { root: 783.99, accent: 1046.50, wave: "sine" }
+    };
+
+    const clearEnglishNumbers = {
+        1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five",
+        6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten",
+        11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen", 15: "Fifteen",
+        16: "Sixteen", 17: "Seventeen", 18: "Eighteen", 19: "Nineteen", 20: "Twenty",
+        21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three", 24: "Twenty-four", 25: "Twenty-five",
+        26: "Twenty-six", 27: "Twenty-seven", 28: "Twenty-eight", 29: "Twenty-nine", 30: "Thirty",
+        31: "Thirty-one", 32: "Thirty-two", 33: "Thirty-three", 34: "Thirty-four", 35: "Thirty-five",
+        36: "Thirty-six", 37: "Thirty-seven", 38: "Thirty-eight", 39: "Thirty-nine", 40: "Forty",
+        41: "Forty-one", 42: "Forty-two", 43: "Forty-three", 44: "Forty-four", 45: "Forty-five",
+        46: "Forty-six", 47: "Forty-seven", 48: "Forty-eight", 49: "Forty-nine", 50: "Fifty",
+        51: "Fifty-one", 52: "Fifty-two", 53: "Fifty-three", 54: "Fifty-four", 55: "Fifty-five",
+        56: "Fifty-six", 57: "Fifty-seven", 58: "Fifty-eight", 59: "Fifty-nine", 60: "Sixty",
+        61: "Sixty-one", 62: "Sixty-two", 63: "Sixty-three", 64: "Sixty-four", 65: "Sixty-five",
+        66: "Sixty-six", 67: "Sixty-seven", 68: "Sixty-eight", 69: "Sixty-nine", 70: "Seventy",
+        71: "Seventy-one", 72: "Seventy-two", 73: "Seventy-three", 74: "Seventy-four", 75: "Seventy-five"
+    };
+
+    function loadAvailableVoices() {
+        if (!("speechSynthesis" in window)) return;
+        try {
+            availableVoices = window.speechSynthesis.getVoices() || [];
+        } catch (e) {
+            availableVoices = [];
+        }
+    }
+
+    if ("speechSynthesis" in window) {
+        loadAvailableVoices();
+        window.speechSynthesis.onvoiceschanged = loadAvailableVoices;
+        setTimeout(loadAvailableVoices, 150);
+        setTimeout(loadAvailableVoices, 600);
+    }
+
+    function primeSpeechSynthesis() {
+        if (speechPrimed || !("speechSynthesis" in window)) return;
+        try {
+            const u = new SpeechSynthesisUtterance(".");
+            u.volume = 0.01;
+            u.rate = 2;
+            u.lang = "en-GB";
+            window.speechSynthesis.speak(u);
+            speechPrimed = true;
+        } catch (e) {}
+    }
+
+    function formatClearEnglishCall(colLetter, num) {
+        const wordNum = clearEnglishNumbers[num] || String(num);
+        return `${colLetter}. ${wordNum}. ${colLetter}. ${wordNum}.`;
+    }
+
+    function pickClearEnglishVoice() {
+        if (availableVoices.length === 0) loadAvailableVoices();
+        if (availableVoices.length === 0) return null;
+
+        const preferredLangs = ["en-GB", "en-US", "en-ZA", "en-NG", "en-KE", "en-AU", "en-IN"];
+        for (const lang of preferredLangs) {
+            const match = availableVoices.find(v => (v.lang || "").toLowerCase().startsWith(lang.toLowerCase()));
+            if (match) return match;
+        }
+        return availableVoices.find(v => (v.lang || "").toLowerCase().startsWith("en")) || null;
+    }
+
+    function pickAmharicVoice() {
+        if (availableVoices.length === 0) loadAvailableVoices();
+        return availableVoices.find(v => (v.lang || "").toLowerCase().startsWith("am")) || null;
+    }
+
+    function speakTextWithLocale(spokenText, mode = "en") {
+        if (isMuted || !("speechSynthesis" in window)) return false;
+        if (availableVoices.length === 0) loadAvailableVoices();
+        try {
+            if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(spokenText);
+            if (mode === "am") {
+                const amVoice = pickAmharicVoice();
+                if (amVoice) {
+                    utterance.voice = amVoice;
+                    utterance.lang = amVoice.lang || "am-ET";
+                } else {
+                    utterance.lang = "am-ET";
+                }
+                utterance.rate = 0.95;
+                utterance.pitch = 1.0;
+            } else {
+                const enVoice = pickClearEnglishVoice();
+                if (enVoice) {
+                    utterance.voice = enVoice;
+                    utterance.lang = enVoice.lang || "en-GB";
+                } else {
+                    utterance.lang = "en-GB";
+                }
+                utterance.rate = 0.9;
+                utterance.pitch = 1.02;
+            }
+            utterance.volume = 1.0;
+            window.speechSynthesis.speak(utterance);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function showToast(message, type = "info", durationMs = 2800) {
+        const banner = document.getElementById("toastBanner");
+        if (!banner) return;
+        banner.textContent = message;
+        banner.className = `toast-banner ${type}`;
+        banner.style.display = "block";
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            banner.style.display = "none";
+        }, durationMs);
+    }
+
+    function initTelegramMiniApp() {
+        try {
+            const tg = window.Telegram && window.Telegram.WebApp;
+            if (!tg) return;
+            tg.ready();
+            tg.expand();
+            const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;
+            if (tgUser && (!playerName || playerName === "Player 1")) {
+                const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ").trim();
+                if (fullName) playerName = fullName.slice(0, 15);
+            }
+        } catch (e) {}
+    }
+
+    function savePersistentState() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                playerName,
+                playerPhone,
+                walletBalance,
+                gamesPlayed,
+                gamesWon,
+                totalWonAmount,
+                roundNum: Math.max(1, roundNum),
+                isOnboardingComplete,
+                txHistoryData,
+                usedTelebirrRefs
+            }));
+        } catch (e) {}
+    }
+
+    function loadPersistentState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            if (data.playerName) playerName = data.playerName;
+            if (data.playerPhone) playerPhone = data.playerPhone;
+            if (typeof data.walletBalance === "number") walletBalance = data.walletBalance;
+            if (typeof data.gamesPlayed === "number") gamesPlayed = data.gamesPlayed;
+            if (typeof data.gamesWon === "number") gamesWon = data.gamesWon;
+            if (typeof data.totalWonAmount === "number") totalWonAmount = data.totalWonAmount;
+            if (typeof data.roundNum === "number" && data.roundNum >= 1) roundNum = data.roundNum;
+            if (typeof data.isOnboardingComplete === "boolean") isOnboardingComplete = data.isOnboardingComplete;
+            if (Array.isArray(data.txHistoryData)) txHistoryData = data.txHistoryData;
+            if (Array.isArray(data.usedTelebirrRefs)) usedTelebirrRefs = data.usedTelebirrRefs;
+        } catch (e) {}
+    }
+
+    function extractTelebirrRef(text) {
+        const match = String(text || "").match(/\b([A-Z]{2,4}\d{5,14}|[A-Z0-9]{8,16})\b/i);
+        return match ? match[1].toUpperCase() : "";
+    }
+
+    /* ==========================================================
+       OWNER CONTROL & SECURITY
+       ========================================================== */
+    function updateOwnerUI() {
+        const badge = document.getElementById("ownerBadge");
+        const bar = document.getElementById("ownerControlBar");
+        const authBtn = document.getElementById("ownerAuthBtn");
+        const startBtn = document.getElementById("btnStart");
+        const modeBtn = document.getElementById("modeBtn");
+        const stateLabel = document.getElementById("ownerGameStateLabel");
+
+        if (badge) badge.classList.toggle("active", isOwnerAuthenticated);
+        if (bar) bar.classList.toggle("visible", isOwnerAuthenticated);
+        if (authBtn) authBtn.classList.toggle("owner-active", isOwnerAuthenticated);
+
+        if (stateLabel) {
+            if (!isGameActive) stateLabel.textContent = "LOBBY";
+            else if (isGamePaused) stateLabel.textContent = "PAUSED";
+            else stateLabel.textContent = `LIVE (${drawMode})`;
+        }
+
+        if (startBtn) {
+            startBtn.style.display = (isOwnerAuthenticated && !isGameActive && selectedTickets.length > 0) ? "block" : "none";
+        }
+        if (modeBtn) {
+            modeBtn.disabled = !isOwnerAuthenticated;
+            modeBtn.title = isOwnerAuthenticated ? "የመሳብ ሁነታ ቀይር" : "የOwner ፍቃድ ያስፈልጋል";
+        }
+        syncPauseBanner();
+    }
+
+    function openOwnerModal() {
+        if (isOwnerAuthenticated) {
+            showToast("እርስዎ አሁን በOwner ሁኔታ ላይ ኖት።", "success");
+            updateOwnerUI();
+            return;
+        }
+        const modal = document.getElementById("ownerModal");
+        const err = document.getElementById("ownerPinError");
+        const pinInput = document.getElementById("ownerPinInput");
+        if (err) err.style.display = "none";
+        if (pinInput) pinInput.value = "";
+        if (modal) modal.style.display = "flex";
+    }
+
+    function closeOwnerModal() {
+        const modal = document.getElementById("ownerModal");
+        if (modal) modal.style.display = "none";
+    }
+
+    async function verifyOwnerPin() {
+        const now = Date.now();
+        const err = document.getElementById("ownerPinError");
+        if (now < ownerLockoutUntil) {
+            const secs = Math.ceil((ownerLockoutUntil - now) / 1000);
+            if (err) {
+                err.textContent = `በጣም ብዙ የተሳሳቱ ሙከራዎች! በ ${secs} ሰከንድ እንደገና ይሞክሩ።`;
+                err.style.display = "block";
+            }
+            return;
+        }
+
+        const pin = (document.getElementById("ownerPinInput").value || "").trim();
+        if (!pin) return;
+
+        if (SOCKET_SERVER_URL) {
+            try {
+                const res = await fetch(`${SOCKET_SERVER_URL}/api/owner/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ pin })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    failedOwnerAttempts++;
+                    if (failedOwnerAttempts >= 3) ownerLockoutUntil = Date.now() + 30000;
+                    if (err) {
+                        err.textContent = data.error || "የተሳሳተ የOwner ኮድ!";
+                        err.style.display = "block";
+                    }
+                    return;
+                }
+                isOwnerAuthenticated = true;
+                ownerSessionToken = data.token;
+                failedOwnerAttempts = 0;
+                closeOwnerModal();
+                updateOwnerUI();
+                showToast("የOwner ማረጋገጫ ተሳክቷል። ጨዋታውን መቆጣጠር ይችላሉ።", "success");
+                return;
+            } catch (e) {
+                if (err) {
+                    err.textContent = "ከሰርቨር ጋር ማረጋገጥ አልተቻለም።";
+                    err.style.display = "block";
+                }
+                return;
+            }
+        }
+
+        if (pin === LOCAL_OWNER_PIN) {
+            isOwnerAuthenticated = true;
+            ownerSessionToken = LOCAL_OWNER_PIN;
+            failedOwnerAttempts = 0;
+            closeOwnerModal();
+            updateOwnerUI();
+            showToast("የOwner ማረጋገጫ ተሳክቷል። ጨዋታውን መቆጣጠር ይችላሉ።", "success");
+        } else {
+            failedOwnerAttempts++;
+            if (failedOwnerAttempts >= 3) {
+                ownerLockoutUntil = Date.now() + 30000;
+                if (err) {
+                    err.textContent = "3 ጊዜ ስህተት አስገብተዋል። ለ30 ሰከንድ ተቆልፏል።";
+                    err.style.display = "block";
+                }
+            } else if (err) {
+                err.textContent = `የተሳሳተ የOwner ኮድ (${failedOwnerAttempts}/3)።`;
+                err.style.display = "block";
+            }
+        }
+    }
+
+    function ownerLogout() {
+        isOwnerAuthenticated = false;
+        ownerSessionToken = "";
+        updateOwnerUI();
+        showToast("ከOwner መቆጣጠሪያ ወጥተዋል።", "info");
+    }
+
+    function ownerStartGame() {
+        if (!isOwnerAuthenticated) {
+            showToast("ጨዋታውን የመጀመር ሥልጣን ያለው ለOwner ብቻ ነው!", "error");
+            return;
+        }
+        initAudio();
+        startGame(false);
+    }
+
+    function ownerTogglePause() {
+        if (!isOwnerAuthenticated) {
+            showToast("ጨዋታውን የማቆም ሥልጣን ያለው ለOwner ብቻ ነው!", "error");
+            return;
+        }
+        if (!isGameActive || isGameOver) {
+            showToast("የሚቆም ንቁ ጨዋታ የለም።", "error");
+            return;
+        }
+        isGamePaused = !isGamePaused;
+        if (isGamePaused) {
+            clearInterval(drawInterval);
+            stopAudioChain();
+            if (socket && socket.connected) {
+                socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "PAUSE" });
+            }
+            showToast("ጨዋታው በOwner ቆሟል።", "info");
+        } else {
+            if (socket && socket.connected) {
+                socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "RESUME" });
+            } else if (drawMode === "AUTO" && !isGameOver) {
+                drawInterval = setInterval(drawNextBall, DRAW_INTERVAL_MS);
+            }
+            showToast("ጨዋታው ቀጥሏል።", "success");
+        }
+        updateOwnerUI();
+    }
+
+    function ownerEndRound() {
+        if (!isOwnerAuthenticated) {
+            showToast("ጨዋታውን የመጨረስ ሥልጣን ያለው ለOwner ብቻ ነው!", "error");
+            return;
+        }
+        isGameOver = true;
+        isGamePaused = false;
+        clearAllTimers();
+        if (socket && socket.connected) {
+            socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "STOP_ROUND" });
+        }
+        roundNum++;
+        savePersistentState();
+        showToast(`ዙር #${roundNum - 1} በOwner ተጠናቋል። ወደ ቀጣዩ ዙር ተዛውሯል።`, "info");
+        initSelection();
+    }
+
+    function syncPauseBanner() {
+        const pauseBanner = document.getElementById("pauseBanner");
+        if (!pauseBanner) return;
+        pauseBanner.style.display = (isGameActive && isGamePaused && !isGameOver) ? "block" : "none";
+    }
+
+    function syncTakenCardsGridUI() {
+        for (let i = 1; i <= 400; i++) {
+            const el = document.getElementById(`select-card-${i}`);
+            if (!el) continue;
+            if (selectedTickets.includes(i)) {
+                el.classList.remove("taken");
+                el.classList.add("selected");
+            } else if (takenTickets.has(i)) {
+                el.classList.remove("selected");
+                el.classList.add("taken");
+            } else {
+                el.classList.remove("taken");
+            }
+        }
+    }
+
+    function initMultiplayerSocket() {
+        if (!SOCKET_SERVER_URL || typeof window.io !== "function") return;
+        if (socket) socket.disconnect();
+        socket = window.io(SOCKET_SERVER_URL, {
+            query: { phone: playerPhone, name: playerName, round: roundNum }
+        });
+        socket.on("lobbyUpdate", (data) => {
+            if (!data) return;
+            if (typeof data.round === "number" && data.round >= 1) {
+                roundNum = data.round;
+                document.getElementById("lobbyRoundLabel").textContent = roundNum;
+            }
+            if (Array.isArray(data.takenTickets)) {
+                takenTickets = new Set(data.takenTickets);
+                syncTakenCardsGridUI();
+            }
+            if (typeof data.playersCount === "number") {
+                lobbyPlayersCount = data.playersCount;
+                document.getElementById("lobbyPlayersCount").textContent = lobbyPlayersCount;
+            }
+            if (typeof data.prizePool === "number") {
+                updatePrizePoolUI(data.prizePool);
+            }
+            if (typeof data.timeLeft === "number" && !isGameActive) {
+                selectionTimeLeft = Math.max(0, data.timeLeft);
+                document.getElementById('selectionTimer').textContent = `00:${selectionTimeLeft < 10 ? '0' : ''}${selectionTimeLeft}`;
+            }
+        });
+        socket.on("ownerStateSync", (stateData) => {
+            if (!stateData) return;
+            if (typeof stateData.paused === "boolean") {
+                isGamePaused = stateData.paused;
+                if (isGamePaused) {
+                    clearInterval(drawInterval);
+                    stopAudioChain();
+                }
+                updateOwnerUI();
+            }
+            if (stateData.startNow && !isGameActive) {
+                startGame(selectedTickets.length === 0);
+            }
+            if (stateData.endRound) {
+                isGameOver = true;
+                isGamePaused = false;
+                clearAllTimers();
+                roundNum++;
+                savePersistentState();
+                initSelection();
+            }
+        });
+        socket.on("ballDrawn", (ballData) => {
+            if (ballData && typeof ballData.num === "number" && isGameActive && !isGameOver && !isGamePaused) {
+                applyDrawnBall(ballData.num, ballData.colLetter);
+            }
+        });
+        socket.on("bingoWinner", (winnerData) => {
+            if (!isGameOver && winnerData) {
+                isGameOver = true;
+                isGamePaused = false;
+                clearAllTimers();
+                const amIWinner = Boolean(winnerData.ticketId && selectedTickets.includes(Number(winnerData.ticketId)));
+                showBingoWin(winnerData.ticketId, winnerData.playerName, winnerData.prize, amIWinner);
+            }
+        });
+        socket.on("errorMsg", (errData) => {
+            if (errData && errData.error) {
+                showToast(errData.error, "error", 3200);
+            }
+        });
+    }
+
+    function updatePrizePoolUI(amount) {
+        currentPrizePool = Math.max(0, Number(amount) || 0);
+        const formatted = currentPrizePool.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+        document.getElementById("prizePoolDisplay").textContent = formatted;
+        document.getElementById("livePrizeAmount").textContent = formatted;
+        document.getElementById("winPrizeNote").textContent = `+${formatted} ETB ወደ ዋሌት ገብቷል!`;
+    }
+
+    function recalculatePrizePoolFromLobby() {
+        const unionSet = new Set([...takenTickets, ...selectedTickets]);
+        const pool = Number((unionSet.size * selectedStake * 0.8).toFixed(2));
+        updatePrizePoolUI(pool);
+    }
+
+    function showOnboardingStep(stepId) {
+        document.querySelectorAll('.step-card').forEach(c => c.classList.remove('active'));
+        const card = document.getElementById(stepId);
+        if (card) card.classList.add('active');
+    }
+
+    function isValidEthPhone(phone) {
+        return /^(?:\+?251|0)?[79]\d{8}$/.test(phone.replace(/\s+/g, ""));
+    }
+
+    function handlePhoneSubmit() {
+        initAudio();
+        const input = document.getElementById('regPhoneInput');
+        const err = document.getElementById('regPhoneError');
+        const cleanPhone = input.value.trim().replace(/\s+/g, "");
+
+        if (!isValidEthPhone(cleanPhone)) {
+            err.style.display = 'block';
+            return;
+        }
+
+        err.style.display = 'none';
+        playerPhone = cleanPhone;
+        savePersistentState();
+        document.getElementById('confirmedPhoneText').textContent = playerPhone;
+        document.getElementById('profilePhoneVal').textContent = playerPhone;
+        initMultiplayerSocket();
+        showOnboardingStep('stepDepositAmountCard');
+    }
+
+    function handleDepositAmountSubmit() {
+        initAudio();
+        const input = document.getElementById('depositAmountInput');
+        const err = document.getElementById('depositAmountError');
+        const amt = parseFloat(input.value);
+
+        if (isNaN(amt) || amt < 10) {
+            err.style.display = 'block';
+            return;
+        }
+
+        err.style.display = 'none';
+        pendingDepositAmount = amt;
+        document.getElementById('payAmountText').textContent = `${amt.toFixed(2)} birr`;
+        document.getElementById('merchantTelebirrPhones').textContent = TELEBIRR_PHONES.join(" • ");
+        showOnboardingStep('stepTelebirrMsgCard');
+    }
+
+    async function handleTelebirrMsgSubmit() {
+        initAudio();
+        const msgInput = document.getElementById('telebirrMsgInput');
+        const err = document.getElementById('telebirrMsgError');
+        const smsText = msgInput.value.trim();
+        const refCode = extractTelebirrRef(smsText);
+
+        if (!smsText || smsText.length < 10 || !refCode) {
+            err.textContent = "እባክዎ Transaction ID ያለው የቴሌብር message ሙሉ copy አድርገው ያስገቡ!";
+            err.style.display = 'block';
+            return;
+        }
+
+        if (usedTelebirrRefs.includes(refCode)) {
+            err.textContent = `ይህ Transaction ID (${refCode}) ቀድሞ ጥቅም ላይ ውሏል!`;
+            err.style.display = 'block';
+            return;
+        }
+
+        if (SOCKET_SERVER_URL) {
+            try {
+                const res = await fetch(`${SOCKET_SERVER_URL}/api/verify-telebirr`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        phone: playerPhone,
+                        amount: pendingDepositAmount,
+                        refCode,
+                        message: smsText
+                    })
+                });
+                const verifyData = await res.json();
+                if (!res.ok || !verifyData.ok) {
+                    err.textContent = verifyData.error || "የቴሌብር ማረጋገጫ አልተሳካም።";
+                    err.style.display = 'block';
+                    return;
+                }
+                if (typeof verifyData.balance === "number") {
+                    walletBalance = verifyData.balance;
+                } else {
+                    walletBalance += pendingDepositAmount;
+                }
+            } catch (e) {
+                err.textContent = "ከሰርቨር ጋር ማረጋገጥ አልተቻለም። እባክዎ እንደገና ይሞክሩ።";
+                err.style.display = 'block';
+                return;
+            }
+        } else {
+            walletBalance += pendingDepositAmount;
+        }
+
+        err.style.display = 'none';
+        usedTelebirrRefs.push(refCode);
+        savePersistentState();
+        updateBalanceUI();
+        renderTxHistory();
+        addTxHistory(`telebirr Deposit (${refCode})`, pendingDepositAmount, false);
+        playBeep(700, 'sine', 0.15);
+        showOnboardingStep('stepStakeCard');
+    }
+
+    function selectStakeAndOpenCards(stakeAmount) {
+        initAudio();
+        if (walletBalance < stakeAmount) {
+            showToast(`ለ ${stakeAmount} birr stake በቂ ቀሪ ሂሳብ የለም። በWallet ገንዘብ ያስገቡ።`, "error", 3200);
+            switchTab('wallet');
+            return;
+        }
+        selectedStake = stakeAmount;
+        document.getElementById('activeStakeLabel').textContent = stakeAmount.toFixed(2);
+        isOnboardingComplete = true;
+        savePersistentState();
+        initSelection();
+    }
+
+    function initAudio() {
+        if (!audioCtx) {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch(e) {}
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+        primeSpeechSynthesis();
+    }
+
+    function stopAudioChain() {
+        winVoiceTimers.forEach(t => clearTimeout(t));
+        winVoiceTimers = [];
+        currentAudioChain.forEach(aud => {
+            try {
+                aud.pause();
+                aud.currentTime = 0;
+            } catch (e) {}
+        });
+        currentAudioChain = [];
+        if ("speechSynthesis" in window) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+    }
+
+    function playTone(freq, type, duration, delaySec = 0) {
+        if (isMuted) return;
+        try {
+            if (!audioCtx) initAudio();
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime + delaySec;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(freq, now);
+            gainNode.gain.setValueAtTime(0.0001, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start(now);
+            oscillator.stop(now + duration + 0.02);
+        } catch(e) {}
+    }
+
+    function playBeep(freq, type, duration) {
+        playTone(freq, type, duration, 0);
+    }
+
+    function playColumnMusicalTone(colLetter, isNumberStep = false) {
+        if (isMuted) return;
+        const spec = COLUMN_MUSIC[colLetter] || COLUMN_MUSIC.B;
+        if (!isNumberStep) {
+            playTone(spec.root, spec.wave, 0.14, 0);
+            playTone(spec.accent, spec.wave, 0.18, 0.13);
+        } else {
+            playTone(spec.accent, spec.wave, 0.12, 0);
+            playTone(spec.root * 1.5, "sine", 0.22, 0.12);
+        }
+    }
+
+    function announceBall(colLetter, num) {
+        if (isMuted) return;
+        initAudio();
+        stopAudioChain();
+
+        const englishCall = formatClearEnglishCall(colLetter, num);
+        const spokenEl = document.getElementById("spokenCallLabel");
+        if (spokenEl) spokenEl.textContent = `${colLetter} — ${num}`;
+
+        if (availableVoices.length === 0) loadAvailableVoices();
+        if (availableVoices.length > 0 && speakTextWithLocale(englishCall, "en")) {
+            return;
+        }
+
+        const letterAudio = new Audio(`${AUDIO_BASE_PATH}${colLetter}.mp3`);
+        const numberAudio = new Audio(`${AUDIO_BASE_PATH}${num}.mp3`);
+        currentAudioChain.push(letterAudio, numberAudio);
+
+        letterAudio.onended = () => {
+            numberAudio.play().catch(() => playColumnMusicalTone(colLetter, true));
+        };
+        letterAudio.onerror = () => {
+            playColumnMusicalTone(colLetter, false);
+            numberAudio.play().catch(() => playColumnMusicalTone(colLetter, true));
+        };
+        numberAudio.onerror = () => playColumnMusicalTone(colLetter, true);
+
+        letterAudio.play().catch(() => {
+            if (!speakTextWithLocale(englishCall, "en")) {
+                playColumnMusicalTone(colLetter, false);
+                playColumnMusicalTone(colLetter, true);
+            }
+        });
+    }
+
+    function announceEventCue(cueType, extra) {
+        if (isMuted) return;
+        if (cueType === "start") {
+            playTone(523.25, 'sine', 0.14, 0);
+            playTone(659.25, 'sine', 0.18, 0.15);
+            const t1 = setTimeout(() => {
+                speakTextWithLocale("Bingo game started. Eyes down, please.", "en");
+            }, 300);
+            winVoiceTimers.push(t1);
+        } else if (cueType === "win") {
+            stopAudioChain();
+            playTone(523.25, 'sine', 0.16, 0.00);
+            playTone(659.25, 'sine', 0.16, 0.16);
+            playTone(783.99, 'sine', 0.16, 0.32);
+            playTone(1046.50, 'sine', 0.55, 0.50);
+
+            const name = (extra && extra.name) ? extra.name : "the winner";
+            const ticket = (extra && extra.ticket) ? extra.ticket : "";
+            const winMsgEn = ticket
+                ? `Bingo! Bingo! We have a winner. ${name}. Ticket number ${ticket}. Congratulations!`
+                : `Bingo! Bingo! We have a winner. ${name}. Congratulations!`;
+
+            const tEn = setTimeout(() => speakTextWithLocale(winMsgEn, "en"), 850);
+            winVoiceTimers.push(tEn);
+
+            if (pickAmharicVoice()) {
+                const tAm = setTimeout(() => {
+                    const winMsgAm = ticket
+                        ? `ቢንጎ! ቢንጎ! አሸናፊ አለን። ${name}። ካርቴላ ቁጥር ${ticket}። እንኳን ደስ አለዎት!`
+                        : `ቢንጎ! ቢንጎ! አሸናፊ አለን። ${name}። እንኳን ደስ አለዎት!`;
+                    speakTextWithLocale(winMsgAm, "am");
+                }, 3600);
+                winVoiceTimers.push(tAm);
+            }
+
+            try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {}
+        }
+    }
+
+    function toggleVoiceMute() {
+        initAudio();
+        isMuted = !isMuted;
+        document.getElementById('soundToggleBtn').textContent = isMuted ? '🔇' : '🔊';
+        document.getElementById('profileSoundBtn').textContent = isMuted ? 'ተዘግቷል (OFF)' : 'በርቷል (ON)';
+        if (isMuted) {
+            stopAudioChain();
+        }
+    }
+
+    function testVoiceCaller() {
+        initAudio();
+        if (isMuted) {
+            isMuted = false;
+            document.getElementById('soundToggleBtn').textContent = '🔊';
+            document.getElementById('profileSoundBtn').textContent = 'በርቷል (ON)';
+        }
+
+        const testCall = formatClearEnglishCall("B", 12);
+        const chosenVoice = pickClearEnglishVoice();
+        const statusEl = document.getElementById('voiceStatusText');
+        statusEl.innerHTML = `
+            <div><strong>Clear English Call:</strong> <span style="color:#00ff88;">${testCall}</span></div>
+            <div><strong>Voice:</strong> ${chosenVoice ? `${chosenVoice.name} (${chosenVoice.lang})` : "Audio file / Musical tone fallback"}</div>
+        `;
+        announceBall("B", 12);
+    }
+
+    function unlockAudioAndStart() {
+        initAudio();
+        if (!isOwnerAuthenticated) {
+            showToast("ጨዋታውን የመጀመር ሥልጣን ያለው ለOwner ብቻ ነው። የ🔐 ቁልፍን በመጫን ይግቡ።", "error", 3200);
+            return;
+        }
+        startGame(false);
+    }
+
+    function clearAllTimers() {
+        clearInterval(selectionInterval);
+        clearInterval(lobbyBotInterval);
+        clearInterval(drawInterval);
+        clearTimeout(startCallTimer);
+        clearInterval(countdownInterval);
+        stopAudioChain();
+    }
+
+    function switchTab(tabName) {
+        document.getElementById('onboardingScreen').style.display = 'none';
+        document.getElementById('selectionScreen').style.display = 'none';
+        document.getElementById('gameScreen').style.display = 'none';
+        document.querySelectorAll('.sub-page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
+        const activeNav = document.getElementById(`nav-${tabName}`);
+        if (activeNav) activeNav.classList.add('active');
+
+        if (tabName === 'home') {
+            if (!isOnboardingComplete) {
+                document.getElementById('onboardingScreen').style.display = 'flex';
+            } else if (isGameActive) {
+                document.getElementById('gameScreen').style.display = 'flex';
+            } else {
+                document.getElementById('selectionScreen').style.display = 'flex';
+            }
+        } else if (tabName === 'ticket') {
+            renderTicketPage();
+            document.getElementById('ticketPage').classList.add('active');
+        } else if (tabName === 'wallet') {
+            updateBalanceUI();
+            renderTxHistory();
+            document.getElementById('walletPage').classList.add('active');
+        } else if (tabName === 'rank') {
+            renderLeaderboard();
+            document.getElementById('rankPage').classList.add('active');
+        } else if (tabName === 'profile') {
+            document.getElementById('profileNameEdit').value = playerName;
+            document.getElementById('profilePhoneVal').textContent = playerPhone || '-';
+            document.getElementById('statGames').textContent = gamesPlayed;
+            document.getElementById('statWins').textContent = gamesWon;
+            document.getElementById('profilePage').classList.add('active');
+        }
+        updateOwnerUI();
+    }
+
+    function updateBalanceUI() {
+        const formatted = walletBalance.toFixed(2);
+        document.getElementById('headerBalance').textContent = formatted;
+        document.getElementById('walletPageBalance').textContent = formatted;
+    }
+
+    function renderTxHistory() {
+        const list = document.getElementById('txHistoryList');
+        list.innerHTML = txHistoryData.map(tx => {
+            const sign = tx.isOut ? '-' : '+';
+            const color = tx.isOut ? '#ff4757' : '#00ff88';
+            return `<div class="tx-item ${tx.isOut ? 'out' : ''}"><span>${tx.label}</span><span style="color:${color}; font-weight:bold;">${sign}${Number(tx.amount).toFixed(2)} ETB</span></div>`;
+        }).join('');
+    }
+
+    function addTxHistory(label, amount, isOut = false) {
+        txHistoryData.unshift({ label, amount: Number(amount), isOut: Boolean(isOut) });
+        if (txHistoryData.length > 30) txHistoryData.pop();
+        savePersistentState();
+        renderTxHistory();
+    }
+
+    function showTxForm(type) {
+        currentTxType = type;
+        const form = document.getElementById('txForm');
+        const title = document.getElementById('txFormTitle');
+        const refInput = document.getElementById('txRefCode');
+        form.style.display = 'flex';
+        if (type === 'deposit') {
+            title.textContent = 'ገንዘብ ማስገቢያ (Deposit)';
+            title.style.color = '#00ff88';
+            refInput.style.display = 'block';
+        } else {
+            title.textContent = 'ገንዘብ ማውጫ (Withdraw)';
+            title.style.color = '#00a8ff';
+            refInput.style.display = 'none';
+        }
+    }
+
+    async function submitTransaction() {
+        const method = document.getElementById('txMethod').value;
+        const account = document.getElementById('txAccount').value.trim();
+        const refCode = extractTelebirrRef(document.getElementById('txRefCode').value.trim());
+        const amount = parseFloat(document.getElementById('txAmount').value);
+
+        if (!isValidEthPhone(account)) {
+            showToast("እባክዎ ትክክለኛ የቴሌብር ስልክ ቁጥር (09... / 07...) ያስገቡ!", "error");
+            return;
+        }
+        if (isNaN(amount) || amount < 10) {
+            showToast("እባክዎ ከ 10 ETB ጀምሮ ያለ የገንዘብ መጠን ያስገቡ!", "error");
+            return;
+        }
+
+        if (currentTxType === 'deposit') {
+            if (!refCode) {
+                showToast("እባክዎ ትክክለኛ የቴሌብር Transaction ID ያስገቡ!", "error");
+                return;
+            }
+            if (usedTelebirrRefs.includes(refCode)) {
+                showToast(`Transaction ID (${refCode}) ቀድሞ ጥቅም ላይ ውሏል!`, "error");
+                return;
+            }
+
+            if (SOCKET_SERVER_URL) {
+                try {
+                    const res = await fetch(`${SOCKET_SERVER_URL}/api/verify-telebirr`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ phone: playerPhone || account, amount, refCode })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.ok) {
+                        showToast(data.error || "የቴሌብር ማረጋገጫ አልተሳካም።", "error");
+                        return;
+                    }
+                    if (typeof data.balance === "number") walletBalance = data.balance;
+                    else walletBalance += amount;
+                } catch (e) {
+                    showToast("ከሰርቨር ጋር ማረጋገጥ አልተቻለም።", "error");
+                    return;
+                }
+            } else {
+                walletBalance += amount;
+            }
+
+            usedTelebirrRefs.push(refCode);
+            savePersistentState();
+            addTxHistory(`Deposit (${refCode})`, amount, false);
+            playBeep(700, 'sine', 0.15);
+            showToast(`${amount.toFixed(2)} ETB በ ${method} ገብቷል።`, "success");
+        } else {
+            if (amount > walletBalance) {
+                showToast("በዋሌትዎ ውስጥ በቂ ቀሪ ሂሳብ የለም!", "error");
+                return;
+            }
+            walletBalance -= amount;
+            savePersistentState();
+            addTxHistory(`Withdraw (${account})`, amount, true);
+            playBeep(500, 'sine', 0.15);
+            showToast(`${amount.toFixed(2)} ETB የማውጫ ጥያቄ ተመዝግቧል።`, "success");
+        }
+
+        updateBalanceUI();
+        document.getElementById('txRefCode').value = '';
+        document.getElementById('txAmount').value = '';
+        document.getElementById('txForm').style.display = 'none';
+    }
+
+    function renderTicketPage() {
+        const container = document.getElementById('ticketPageContent');
+        if (isSpectatorRound || selectedTickets.length === 0) {
+            container.innerHTML = `<p style="color:#aaa; font-size:13px; text-align:center; padding:20px 0;">በዚህ ዙር የተመረጠ ካርቴላ የለም። በቀጣዩ ዙር ካርቴላ ይምረጡ።</p>`;
+            return;
+        }
+
+        let html = `<div style="font-size:13px; color:#ccc; margin-bottom:10px;">የተመረጡ ካርቴላዎች ብዛት: <strong style="color:#00ff88;">${selectedTickets.length}</strong></div>`;
+        selectedTickets.forEach(tId => {
+            const nums = ticketNumbersMap[tId] || buildDeterministicColumns(tId, roundNum);
+            html += `<div style="background:#0b101a; border:1px solid #1f2937; border-radius:8px; padding:10px; margin-bottom:10px;">
+                <div style="color:#00a8ff; font-weight:bold; font-size:14px; margin-bottom:6px;">ካርቴላ #${tId}</div>
+                <div style="display:grid; grid-template-columns:repeat(5,1fr); text-align:center; font-size:11px; font-weight:bold; color:#00ff88; margin-bottom:4px;">
+                    <div>B</div><div>I</div><div>N</div><div>G</div><div>O</div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:4px; text-align:center; font-size:12px;">`;
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 5; c++) {
+                    const val = (r === 2 && c === 2) ? '★' : nums[c][r];
+                    const isMarked = (r === 2 && c === 2) || drawnNumbers.includes(val);
+                    html += `<div style="padding:6px 0; border-radius:4px; background:${isMarked ? '#00ff88' : '#1f2937'}; color:${isMarked ? '#000' : '#fff'}; font-weight:bold;">${val}</div>`;
+                }
+            }
+            html += `</div></div>`;
+        });
+        container.innerHTML = html;
+    }
+
+    function renderLeaderboard() {
+        const leaders = [
+            { name: playerName + " (እርስዎ)", wins: gamesWon, prize: totalWonAmount.toFixed(2), isMe: true },
+            { name: "Dawit M.", wins: 12, prize: "4,800.00" },
+            { name: "Selamawit K.", wins: 9, prize: "3,600.00" },
+            { name: "Bereket T.", wins: 7, prize: "2,800.00" },
+            { name: "Yohannes A.", wins: 4, prize: "1,600.00" }
+        ].sort((a, b) => b.wins - a.wins);
+
+        const container = document.getElementById('leaderboardList');
+        container.innerHTML = leaders.map((p, idx) => `
+            <div class="rank-row ${p.isMe ? 'me' : ''}">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}">${idx + 1}</div>
+                    <div>
+                        <div style="font-weight:bold;">${p.name}</div>
+                        <div style="font-size:11px; color:#9ca3af;">${p.wins} ጊዜ አሸንፏል</div>
+                    </div>
+                </div>
+                <div style="color:#00ff88; font-weight:bold;">${p.prize} ETB</div>
+            </div>
+        `).join('');
+    }
+
+    function saveProfileName() {
+        const val = document.getElementById('profileNameEdit').value.trim();
+        if (val) {
+            playerName = val;
+            document.getElementById('playerNameInput').value = playerName;
+            savePersistentState();
+            showToast("ስምዎ በተሳካ ሁኔታ ተቀይሯል።", "success");
+        }
+    }
+
+    function initSelection() {
+        clearAllTimers();
+        if (typeof roundNum !== "number" || roundNum < 1) roundNum = 1;
+
+        isGameOver = false;
+        isGameActive = false;
+        isGamePaused = false;
+        isSpectatorRound = false;
+        drawMode = 'AUTO';
+
+        const modeBtn = document.getElementById('modeBtn');
+        if (modeBtn) {
+            modeBtn.textContent = 'AUTO';
+            modeBtn.classList.remove('manual');
+        }
+        const manualDrawBtn = document.getElementById('manualDrawBtn');
+        if (manualDrawBtn) manualDrawBtn.style.display = 'none';
+
+        takenTickets = new Set();
+        selectedTickets = [];
+        ticketNumbersMap = {};
+        lobbyPlayersCount = 1;
+
+        const lobbyRoundLabel = document.getElementById("lobbyRoundLabel");
+        if (lobbyRoundLabel) lobbyRoundLabel.textContent = roundNum;
+
+        const lobbyPlayersEl = document.getElementById("lobbyPlayersCount");
+        if (lobbyPlayersEl) lobbyPlayersEl.textContent = lobbyPlayersCount;
+
+        recalculatePrizePoolFromLobby();
+        switchTab('home');
+
+        const selectionScreen = document.getElementById('selectionScreen');
+        if (selectionScreen) {
+            selectionScreen.style.display = 'flex';
+            selectionScreen.style.minHeight = '0';
+        }
+
+        const bingoOverlay = document.getElementById('bingoOverlay');
+        if (bingoOverlay) bingoOverlay.style.display = 'none';
+
+        const statusText = document.getElementById("lobbyStatusText");
+        if (statusText) statusText.textContent = "የመምረጫ ሰዓት • የጌሙ ባለቤት ጨዋታውን ይጀምራል";
+
+        selectionTimeLeft = 30;
+        let lobbyEndTime = Date.now() + 30000;
+
+        const timerEl = document.getElementById('selectionTimer');
+        if (timerEl) timerEl.textContent = "00:30";
+
+        const nameInput = document.getElementById('playerNameInput');
+        if (nameInput) nameInput.value = playerName || "Player 1";
+
+        const stakeLabel = document.getElementById('activeStakeLabel');
+        if (stakeLabel) stakeLabel.textContent = Number(selectedStake || 10).toFixed(2);
+
+        const ticketGrid400 = document.getElementById('ticketGrid400');
+        if (ticketGrid400) {
+            ticketGrid400.innerHTML = '';
+            ticketGrid400.style.display = 'grid';
+            ticketGrid400.style.minHeight = '220px';
+            ticketGrid400.style.flex = '1 1 auto';
+
+            const fragment = document.createDocumentFragment();
+            for (let i = 1; i <= 400; i++) {
+                const card = document.createElement('div');
+                card.className = 't-card';
+                card.id = `select-card-${i}`;
+                card.textContent = i;
+
+                card.onclick = () => {
+                    initAudio();
+                    if (card.classList.contains('taken')) return;
+                    if (card.classList.contains('selected')) {
+                        card.classList.remove('selected');
+                        selectedTickets = selectedTickets.filter(id => id !== i);
+                        if (socket && socket.connected) {
+                            socket.emit("releaseCard", { round: roundNum, ticketId: i });
+                        }
+                    } else if (selectedTickets.length < 2) {
+                        card.classList.add('selected');
+                        selectedTickets.push(i);
+                        playBeep(600, 'sine', 0.1);
+                        if (socket && socket.connected) {
+                            socket.emit("reserveCard", { round: roundNum, ticketId: i, phone: playerPhone, name: playerName });
+                        }
+                    } else {
+                        card.style.borderColor = '#ff4757';
+                        setTimeout(() => { card.style.borderColor = '#1f2937'; }, 300);
+                    }
+
+                    const unionSize = new Set([...takenTickets, ...selectedTickets]).size;
+                    lobbyPlayersCount = Math.max(1, unionSize);
+                    if (lobbyPlayersEl) lobbyPlayersEl.textContent = lobbyPlayersCount;
+                    recalculatePrizePoolFromLobby();
+                    updateOwnerUI();
+                };
+
+                fragment.appendChild(card);
+            }
+            ticketGrid400.appendChild(fragment);
+        }
+
+        if (!SOCKET_SERVER_URL) {
+            lobbyBotInterval = setInterval(() => {
+                if (isGameActive) return;
+                const randCard = Math.floor(Math.random() * 400) + 1;
+                if (!takenTickets.has(randCard) && !selectedTickets.includes(randCard)) {
+                    takenTickets.add(randCard);
+                    const unionSize = new Set([...takenTickets, ...selectedTickets]).size;
+                    lobbyPlayersCount = Math.max(1, unionSize);
+                    if (lobbyPlayersEl) lobbyPlayersEl.textContent = lobbyPlayersCount;
+                    recalculatePrizePoolFromLobby();
+                    const el = document.getElementById(`select-card-${randCard}`);
+                    if (el) el.classList.add('taken');
+                }
+            }, 3000);
+        }
+
+        selectionInterval = setInterval(() => {
+            if (isGameActive) {
+                clearInterval(selectionInterval);
+                return;
+            }
+
+            if (!SOCKET_SERVER_URL) {
+                const now = Date.now();
+                selectionTimeLeft = Math.max(0, Math.ceil((lobbyEndTime - now) / 1000));
+            }
+            
+            const currentTimer = document.getElementById('selectionTimer');
+            if (currentTimer) {
+                currentTimer.textContent = `00:${selectionTimeLeft < 10 ? '0' : ''}${selectionTimeLeft}`;
+            }
+
+            if (selectionTimeLeft <= 0) {
+                clearInterval(selectionInterval);
+                clearInterval(lobbyBotInterval);
+                if (!SOCKET_SERVER_URL && isOwnerAuthenticated) {
+                    startGame(selectedTickets.length === 0);
+                } else if (statusText) {
+                    statusText.textContent = "ሰዓት አልቋል • የOwner ጀምር ትእዛዝ በመጠበቅ ላይ...";
+                }
+            }
+        }, 250);
+
+        updateOwnerUI();
+    }
+
+    function startGame(forceSpectator = false) {
+        clearAllTimers();
+        initAudio();
+
+        let inputName = document.getElementById('playerNameInput').value.trim();
+        playerName = inputName !== "" ? inputName : "Player 1";
+
+        isSpectatorRound = Boolean(forceSpectator || selectedTickets.length === 0);
+
+        if (!isSpectatorRound) {
+            const totalBet = selectedTickets.length * selectedStake;
+            if (walletBalance < totalBet) {
+                showToast(`ለ ${totalBet.toFixed(2)} ETB በቂ ቀሪ ሂሳብ የለም። በWallet ገንዘብ ያስገቡ።`, "error", 3200);
+                switchTab('wallet');
+                setTimeout(() => { if (!isGameActive) initSelection(); }, 100);
+                return;
+            }
+
+            walletBalance -= totalBet;
+            selectedTickets.forEach(tId => takenTickets.add(tId));
+            gamesPlayed++;
+            savePersistentState();
+            updateBalanceUI();
+            addTxHistory(`የጨዋታ መወራረጃ (ዙር #${roundNum})`, totalBet, true);
+            document.getElementById('betDisplay').textContent = totalBet.toFixed(2);
+        } else {
+            if (takenTickets.size === 0) {
+                takenTickets.add(7);
+                takenTickets.add(21);
+                takenTickets.add(54);
+            }
+            document.getElementById('betDisplay').textContent = "0.00";
+        }
+
+        recalculatePrizePoolFromLobby();
+        document.getElementById('roundNumber').textContent = `#${roundNum}`;
+
+        if (socket && socket.connected) {
+            if (!isSpectatorRound) {
+                socket.emit("joinRound", {
+                    round: roundNum,
+                    phone: playerPhone,
+                    name: playerName,
+                    stake: selectedStake,
+                    tickets: selectedTickets
+                });
+            }
+            if (isOwnerAuthenticated) {
+                socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "START_GAME" });
+            }
+        }
+
+        isGameActive = true;
+        isGamePaused = false;
+        switchTab('home');
+        document.getElementById('bingoOverlay').style.display = 'none';
+
+        if (isSpectatorRound) {
+            document.getElementById('spectatorBanner').style.display = 'block';
+            document.getElementById('spectatorCardNote').style.display = 'block';
+            document.getElementById('ticketDisplay1').style.display = 'none';
+            document.getElementById('ticketDisplay2').style.display = 'none';
+        } else {
+            document.getElementById('spectatorBanner').style.display = 'none';
+            document.getElementById('spectatorCardNote').style.display = 'none';
+            document.getElementById('ticketDisplay1').style.display = 'block';
+            document.getElementById('myTicketId1').textContent = selectedTickets[0];
+            ticketsState[selectedTickets[0]] = generateTicketGrid(selectedTickets[0], 'myTicketGrid1');
+
+            if (selectedTickets.length > 1) {
+                document.getElementById('ticketDisplay2').style.display = 'block';
+                document.getElementById('myTicketId2').textContent = selectedTickets[1];
+                ticketsState[selectedTickets[1]] = generateTicketGrid(selectedTickets[1], 'myTicketGrid2');
+            } else {
+                document.getElementById('ticketDisplay2').style.display = 'none';
+            }
+        }
+        
+        generateMainBoard(); 
+        
+        totalBalls = 0;
+        drawnNumbers = [];
+        isGameOver = false;
+        document.getElementById('ballsCount').textContent = totalBalls;
+        document.getElementById('historyContainer').innerHTML = '';
+        document.getElementById('currentBall').textContent = '--';
+        document.getElementById('spokenCallLabel').textContent = 'Clear English Voice';
+        
+        announceEventCue("start");
+        updateOwnerUI();
+
+        if (!SOCKET_SERVER_URL) {
+            startCallTimer = setTimeout(() => {
+                if (drawMode === 'AUTO' && !isGameOver && !isGamePaused) {
+                    drawNextBall();
+                    drawInterval = setInterval(() => {
+                        if (!isGamePaused && !isGameOver) {
+                            drawNextBall();
+                        }
+                    }, DRAW_INTERVAL_MS);
+                }
+            }, 3000);
+        }
+    }
+
+    function toggleDrawMode() {
+        if (!isOwnerAuthenticated) {
+            showToast("የመሳብ ሁነታ የመቀየር ሥልጣን ያለው ለOwner ብቻ ነው!", "error");
+            return;
+        }
+        if (isGameOver) return;
+        clearInterval(drawInterval);
+        if (drawMode === 'AUTO') {
+            drawMode = 'MANUAL';
+            document.getElementById('modeBtn').textContent = 'MANUAL';
+            document.getElementById('modeBtn').classList.add('manual');
+            document.getElementById('manualDrawBtn').style.display = 'block';
+        } else {
+            drawMode = 'AUTO';
+            document.getElementById('modeBtn').textContent = 'AUTO';
+            document.getElementById('modeBtn').classList.remove('manual');
+            document.getElementById('manualDrawBtn').style.display = 'none';
+            if (!SOCKET_SERVER_URL && !isGamePaused) {
+                drawInterval = setInterval(() => {
+                    if (!isGamePaused && !isGameOver) {
+                        drawNextBall();
+                    }
+                }, DRAW_INTERVAL_MS);
+            }
+        }
+        if (socket && socket.connected) {
+            socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "SET_MODE", drawMode });
+        }
+        updateOwnerUI();
+    }
+
+    function applyDrawnBall(randomNum, explicitCol = "") {
+        if (isGameOver || isGamePaused || drawnNumbers.includes(randomNum) || totalBalls >= 75) return;
+
+        drawnNumbers.push(randomNum);
+        totalBalls++;
+
+        let colLetter = explicitCol;
+        if (!colLetter) {
+            if (randomNum <= 15) colLetter = 'B';
+            else if (randomNum <= 30) colLetter = 'I';
+            else if (randomNum <= 45) colLetter = 'N';
+            else if (randomNum <= 60) colLetter = 'G';
+            else colLetter = 'O';
+        }
+
+        // 1. Update visuals first
+        document.getElementById('ballsCount').textContent = totalBalls;
+
+        const mainCell = document.getElementById(`main-cell-${randomNum}`);
+        if (mainCell) mainCell.classList.add('drawn');
+
+        const ballText = `${colLetter}-${randomNum}`;
+        const currentBallElem = document.getElementById('currentBall');
+        currentBallElem.textContent = ballText;
+        currentBallElem.classList.remove('pulse');
+        void currentBallElem.offsetWidth;
+        currentBallElem.classList.add('pulse');
+
+        const historyContainer = document.getElementById('historyContainer');
+        const newHistoryBall = document.createElement('div');
+        newHistoryBall.className = 'history-ball';
+        newHistoryBall.textContent = ballText;
+        historyContainer.prepend(newHistoryBall);
+        if (historyContainer.children.length > 3) historyContainer.lastElementChild.remove();
+
+        if (!isSpectatorRound) markTickets(randomNum);
+
+        // 2. Call out the ball with voice
+        announceBall(colLetter, randomNum);
+
+        // 3. Check win condition
+        if (!isSpectatorRound) {
+            checkBingo();
+        } else if (!SOCKET_SERVER_URL && totalBalls >= 12 && Math.random() < 0.22) {
+            isGameOver = true;
+            clearAllTimers();
+            const sampleCard = Array.from(takenTickets)[0] || 7;
+            showBingoWin(sampleCard, "Dawit M.", currentPrizePool, false);
+        }
+    }
+
+    function drawNextBall() {
+        if (isGameOver || isGamePaused || totalBalls >= 75) return;
+        if (drawMode === 'MANUAL' && !isOwnerAuthenticated) {
+            showToast("በManual ሁነታ ኳስ የመሳብ ሥልጣን ያለው ለOwner ብቻ ነው!", "error");
+            return;
+        }
+
+        if (SOCKET_SERVER_URL && socket && socket.connected && isOwnerAuthenticated) {
+            socket.emit("ownerControl", { ownerToken: ownerSessionToken, round: roundNum, action: "DRAW_BALL" });
+            return;
+        }
+
+        let randomNum;
+        do {
+            randomNum = Math.floor(Math.random() * 75) + 1;
+        } while (drawnNumbers.includes(randomNum));
+
+        applyDrawnBall(randomNum);
+    }
+
+    function markTickets(num) {
+        const cells = document.querySelectorAll('.t-cell[data-num]');
+        cells.forEach(cell => {
+            if (parseInt(cell.getAttribute('data-num')) === num) {
+                cell.classList.add('marked');
+                const r = parseInt(cell.getAttribute('data-row'));
+                const c = parseInt(cell.getAttribute('data-col'));
+                const tId = cell.getAttribute('data-ticket');
+                if (ticketsState[tId]) ticketsState[tId][r][c] = 1;
+            }
+        });
+    }
+
+    function checkBingo() {
+        if (isSpectatorRound) return;
+        for (let i = 0; i < selectedTickets.length; i++) {
+            const tId = selectedTickets[i];
+            const state = ticketsState[tId];
+            if (!state) continue;
+            let isBingo = false;
+
+            // Rows
+            for (let r = 0; r < 5; r++) {
+                if (state[r].every(val => val === 1)) isBingo = true;
+            }
+            // Columns
+            for (let c = 0; c < 5; c++) {
+                if (state[0][c] && state[1][c] && state[2][c] && state[3][c] && state[4][c]) isBingo = true;
+            }
+            // Diagonals
+            if (state[0][0] && state[1][1] && state[2][2] && state[3][3] && state[4][4]) isBingo = true;
+            if (state[0][4] && state[1][3] && state[2][2] && state[3][1] && state[4][0]) isBingo = true;
+            // Four Corners
+            if (state[0][0] && state[0][4] && state[4][0] && state[4][4]) isBingo = true;
+
+            if (isBingo) {
+                if (SOCKET_SERVER_URL && socket && socket.connected) {
+                    socket.emit("claimBingo", {
+                        round: roundNum,
+                        phone: playerPhone,
+                        name: playerName,
+                        ticketId: tId,
+                        drawnNumbers
+                    });
+                    return;
+                }
+                isGameOver = true;
+                isGamePaused = false;
+                clearAllTimers();
+                showBingoWin(tId, playerName, currentPrizePool, true);
+                return; 
+            }
+        }
+    }
+
+    function showBingoWin(winningTicketId, winnerDisplayName = playerName, prizeAmt = currentPrizePool, isCurrentPlayerWinner = true) {
+        if (isCurrentPlayerWinner && !isSpectatorRound) {
+            gamesWon++;
+            totalWonAmount += Number(prizeAmt) || 0;
+            walletBalance += Number(prizeAmt) || 0;
+            savePersistentState();
+            updateBalanceUI();
+            addTxHistory(`የቢንጎ ሽልማት (ዙር #${roundNum})`, prizeAmt, false);
+        }
+
+        document.getElementById('bingoOverlay').style.display = 'flex';
+        document.getElementById('winName').textContent = winnerDisplayName;
+        document.getElementById('winTicket').textContent = winningTicketId;
+        document.getElementById('winPrizeNote').textContent = isCurrentPlayerWinner
+            ? `+${Number(prizeAmt).toLocaleString("en-US", { minimumFractionDigits: 2 })} ETB ወደ ዋሌት ገብቷል!`
+            : `${winnerDisplayName} ዙር #${roundNum}ን አሸንፏል (${Number(prizeAmt).toLocaleString("en-US", { minimumFractionDigits: 2 })} ETB)።`;
+
+        announceEventCue("win", { name: winnerDisplayName, ticket: winningTicketId });
+        updateOwnerUI();
+
+        let timeLeft = 5; 
+        const countdownText = document.getElementById('countdownText');
+        countdownText.textContent = `ቀጣዩ ዙር (#${roundNum + 1}) በ ${timeLeft} ሰከንድ ይጀምራል...`;
+
+        clearInterval(countdownInterval);
+        countdownInterval = setInterval(() => {
+            timeLeft--;
+            if (timeLeft > 0) {
+                countdownText.textContent = `ቀጣዩ ዙር (#${roundNum + 1}) በ ${timeLeft} ሰከንድ ይጀምራል...`;
+            } else {
+                clearInterval(countdownInterval);
+                roundNum++;
+                savePersistentState();
+                resetGame(); 
+            }
+        }, 1000);
+    }
+
+    function resetGame() {
+        clearAllTimers(); 
+        initSelection();  
+    }
+
+    function generateMainBoard() {
+        const mainBoard = document.getElementById('mainBoard');
+        const columns = ['B', 'I', 'N', 'G', 'O'];
+        mainBoard.innerHTML = '';
+        
+        for (let row = 0; row < 15; row++) {
+            for (let col = 0; col < 5; col++) {
+                const num = (col * 15) + row + 1;
+                const cell = document.createElement('div');
+                cell.className = `cell col-${columns[col]}`;
+                cell.id = `main-cell-${num}`;
+                cell.textContent = num;
+                mainBoard.appendChild(cell);
+            }
+        }
+    }
+
+    // Deterministic columns matching backend server.js
+    function buildDeterministicColumns(ticketId, round) {
+        let seed = Number(ticketId) * 9973 + Number(round || 1) * 131;
+        function rand() {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            return seed / 4294967296;
+        }
+
+        let colsData = [];
+        for (let col = 0; col < 5; col++) {
+            let min = (col * 15) + 1;
+            let max = min + 14;
+            let pool = [];
+            for (let i = min; i <= max; i++) pool.push(i);
+
+            let picked = [];
+            while (picked.length < 5) {
+                let idx = Math.floor(rand() * pool.length);
+                picked.push(pool.splice(idx, 1)[0]);
+            }
+            picked.sort((a, b) => a - b);
+            colsData.push(picked);
+        }
+        return colsData;
+    }
+
+    function generateTicketGrid(ticketId, containerId) {
+        const myTicketGrid = document.getElementById(containerId);
+        myTicketGrid.innerHTML = '';
+        let markedState = [];
+        for (let row = 0; row < 5; row++) markedState.push([0, 0, 0, 0, 0]);
+
+        const colsData = buildDeterministicColumns(ticketId, roundNum);
+        ticketNumbersMap[ticketId] = colsData;
+
+        for (let row = 0; row < 5; row++) {
+            for (let col = 0; col < 5; col++) {
+                const val = colsData[col][row];
+                const cell = document.createElement('div');
+                cell.className = 't-cell';
+                cell.setAttribute('data-ticket', ticketId);
+                
+                if (row === 2 && col === 2) {
+                    cell.classList.add('star');
+                    cell.innerHTML = '★';
+                    markedState[2][2] = 1; 
+                } else {
+                    cell.textContent = val;
+                    cell.setAttribute('data-row', row);
+                    cell.setAttribute('data-col', col);
+                    cell.setAttribute('data-num', val);
+                }
+                myTicketGrid.appendChild(cell);
+            }
+        }
+        return markedState;
+    }
+
+    window.onload = () => {
+        loadPersistentState();
+        initTelegramMiniApp();
+        updateBalanceUI();
+        renderTxHistory();
+        updatePrizePoolUI(currentPrizePool);
+        document.getElementById('lobbyRoundLabel').textContent = roundNum;
+        document.getElementById('roundNumber').textContent = `#${roundNum}`;
+        document.getElementById('merchantTelebirrPhones').textContent = TELEBIRR_PHONES.join(" • ");
+        if (playerPhone) {
+            document.getElementById('confirmedPhoneText').textContent = playerPhone;
+            document.getElementById('profilePhoneVal').textContent = playerPhone;
+            initMultiplayerSocket();
+        }
+        loadAvailableVoices();
+        setTimeout(loadAvailableVoices, 300);
+        setTimeout(loadAvailableVoices, 900);
+        updateOwnerUI();
+
+        if (isOnboardingComplete) {
+            initSelection(); 
+        } else {
+            switchTab('home');
+        }
+    };  
+</script>
+</body>
+</html>
